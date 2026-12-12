@@ -1,0 +1,21 @@
+{
+  "name": "wrapquake",
+  "version": "1.0.0",
+  "description": "Find the first extra character that breaks your UI and give coding agents a replayable test.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Zwenpeng",
+  "repository": "github:Zwenpeng/wrapquake",
+  "homepage": "https://zwenpeng.github.io/wrapquake/",
+  "keywords": ["ai-agents", "playwright", "i18n", "css", "codex", "claude-code", "layout", "testing"],
+  "engines": { "node": ">=20" },
+  "bin": { "wrapquake": "bin/wrapquake.js" },
+  "exports": "./src/index.js",
+  "files": ["bin", "src", "docs/probe.js", "docs/fixture.html", "skills", "README.zh-CN.md"],
+  "scripts": {
+    "test": "node --test",
+    "demo": "node bin/wrapquake.js --demo",
+    "check": "node --check bin/wrapquake.js && node --check docs/lab.js && node --check docs/probe.js"
+  },
+  "dependencies": { "playwright-core": "1.66.0" }
+}

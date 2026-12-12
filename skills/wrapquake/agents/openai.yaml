@@ -1,0 +1,4 @@
+interface:
+  display_name: "Wrapquake"
+  short_description: "Stress-test UI text and reproduce layout failures"
+  default_prompt: "Use $wrapquake to find fragile UI labels and verify the layout after a fix."

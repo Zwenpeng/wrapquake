@@ -1,0 +1,26 @@
+name: Layout detection issue
+description: Report a false positive, a missed case or a replay problem
+title: "[Layout] "
+body:
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Observed and expected behavior
+      description: Which label, width and change showed the problem?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal HTML and CSS
+      description: Use synthetic text. Remove private URLs, screenshots, tokens and customer data.
+      render: html
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "Wrapquake version, OS, browser, fonts and CLI flags"
+    validations:
+      required: true
