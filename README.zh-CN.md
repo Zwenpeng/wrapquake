@@ -22,13 +22,13 @@ Wrapquake 在真实浏览器里一次只改一段文字，逐字测试，记下*
 需要 Node.js 20 以上版本、Git 和 Chrome 或 Edge。先在空目录运行内置示例。
 
 ```sh
-npx -y github:Zwenpeng/wrapquake#v1.0.0 --demo
+npx -y github:Zwenpeng/wrapquake#v1.1.0 --demo
 ```
 
 打开终端打印的 `report.html` 链接。示例登机牌故意保留了几处布局问题。想检查自己的页面，启动本地开发服务器后运行
 
 ```sh
-npx -y github:Zwenpeng/wrapquake#v1.0.0 http://localhost:3000 --widths 360,768,1280
+npx -y github:Zwenpeng/wrapquake#v1.1.0 http://localhost:3000 --widths 360,768,1280
 ```
 
 也可以传入本地 HTML 文件。如果没有浏览器，执行 `npx playwright-core@1.66.0 install --only-shell chromium` 下载匹配版本。检查在本机进行，无需模型或 API Key。被测网页仍然会发出自己的网络请求。
@@ -38,7 +38,7 @@ npx -y github:Zwenpeng/wrapquake#v1.0.0 http://localhost:3000 --widths 360,768,1
 先安装到你的项目，针对一个按钮检查真实翻译。
 
 ```sh
-npm install -D github:Zwenpeng/wrapquake#v1.0.0
+npm install -D github:Zwenpeng/wrapquake#v1.1.0
 npx wrapquake http://localhost:3000/checkout --scope "#pay" --modes none --sample "确认并提交订单" --sample "Zahlung abschließen" --out .wrapquake/before
 ```
 
@@ -52,7 +52,11 @@ npx wrapquake http://localhost:3000/checkout --scope "#pay" --modes none --sampl
 npx wrapquake http://localhost:3000/checkout --replay .wrapquake/before/cases.json
 ```
 
-找不到原来的元素、元素不可见或仍有问题，重跑会返回失败。检查选择器是否还指向相同内容。建议再做一次完整扫描，确认修改没有引入新问题。
+在报告里可以搜索选择器，按窗口、测试类型和状态筛选。点击 **Copy filtered brief** 只复制当前筛选出的待处理问题。**Save filtered cases** 将可见用例导出为可重跑的 JSON。**Download all** 始终保留完整结果。
+
+重跑时会核对选择器、文本节点位置和去掉首尾空白后原文的 SHA-256 摘要。原文已经变化时标记为 `changed`，跳过修改。元素不存在或不可见时标记为 `missing`。两者都返回失败。如果文案本来就要更改，检查新页面后重新扫描。旧版 v1.0.0 用例仍可重跑，但会提示无法验证原文。两个内容相同的标签互换位置仍可能无法识别。
+
+修复后建议再做一次完整扫描，确认没有引入新问题。
 
 [实测报告](https://zwenpeng.github.io/wrapquake/report.html)里，360 像素宽的登机牌原本能显示 Alex Morgan。依次追加测试串的前 8 个字母仍正常，加到第 9 个字母时，`Northwind` 让姓名被裁掉了 12 像素。换成中文测试串，第 5 个汉字就触发了裁切。阈值会随字体、窗口和文案而变化。[集成测试](test/workflow.test.js)会在修复前后分别重跑这些样例。
 
@@ -92,13 +96,14 @@ npx skills add Zwenpeng/wrapquake --skill wrapquake
 | `--shots 8` | 默认最多保留 8 组截图。传 `0` 可关闭 |
 | `--out .wrapquake` | 替换输出目录中同名的三个文件。重跑默认输出到 `.wrapquake/replay` |
 | `--json` 和 `--fail` | 在标准输出打印 JSON，有问题时让 CI 失败 |
+| `--strict` | 包含 `--fail`。达到检测上限、部分视口没有目标、截图未成功或旧版原文无法核验时也返回失败 |
 
-默认扫描用于查看结果。启用 `--fail` 后，发现问题返回 1。重跑有未解决用例也会返回 1。运行错误返回 2。用 `--help` 查看完整参数。[英文说明](README.md#already-using-playwright)包含在已有 Playwright 流程里检查登录态页面的示例。
+在 CI 中可用 `npx wrapquake ./dist/index.html --scope "main" --strict --shots 0`。默认扫描用于查看结果。启用 `--fail` 后，发现问题返回 1。重跑有未解决用例或严格模式下有覆盖警告也会返回 1。运行错误（包括所有视口都没有可测文字）返回 2。用 `--help` 查看完整参数。[英文说明](README.md#already-using-playwright)包含在已有 Playwright 流程里检查登录态页面的示例。
 
 ## 适用范围和隐私
 
 - 检查主文档中长度不超过 240 个 UTF-16 代码单元的可见文本。跳过隐藏区域、可编辑内容、SVG、画布、iframe 和 Shadow DOM。检查报告里的 `truncated` 字段，确认是否达到数量上限。
 - 对有意使用省略号、行数限制或滚动的区域做了过滤。邻近文字为抽样检测。复杂变换、遮罩、动态渲染和虚拟列表可能造成误报或漏报。字号测试与浏览器整体缩放有差别。
-- 请选择有权测试的页面和模拟数据。工具会恢复文字及内联样式，页面自己的监听器仍可能响应变化。截图、选择器和自定义文案可能涉及隐私，分享前请检查。建议将 `.wrapquake/` 加到项目的 `.gitignore`。
+- 请选择有权测试的页面和模拟数据。工具会恢复文字及内联样式，页面自己的监听器仍可能响应变化。截图、选择器、忽略规则和自定义文案可能涉及隐私。短文案也可能通过摘要被猜出，分享前请检查。建议将 `.wrapquake/` 加到项目的 `.gitignore`。
 
 [参与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md) · [MIT 许可证](LICENSE)

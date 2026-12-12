@@ -51,6 +51,21 @@ function draw() {
   const edit = current.edits[i - 1];
   const first = current.failures[0];
   const base = current.baseline[0];
+  const firstBreak = base ? 0 : first ? current.edits.indexOf(first.change) + 1 : null;
+  const lastFit = firstBreak === null ? current.edits.length : firstBreak - 1;
+  function jumpButton(id, caption, index) {
+    const button = $(id);
+    button.disabled = index === null || index < 0;
+    const value = button.disabled ? '—' : formats(current.edits[index - 1]?.step || 0);
+    button.textContent = caption + ' ' + value;
+    button.setAttribute('aria-pressed', String(i === index));
+    button.onclick = () => {
+      slider.value = index;
+      draw();
+    };
+  }
+  jumpButton('last-fit', tr('Last fit', '刚好容纳'), lastFit);
+  jumpButton('first-break', tr('First break', '首次裁切'), firstBreak);
   const now = current.failures.find((c) => c.change === edit) || base;
   undo = probe({ op: 'show', target: current.target, change: edit })?.restore;
   field.classList.toggle('broken', Boolean(now));
@@ -59,6 +74,7 @@ function draw() {
   const label = mode === 'type' ? tr('Font increase', '字号增幅') : tr('Extra characters', '追加字符');
   $('amount').textContent = label;
   $('value').textContent = formats(edit?.step || 0);
+  slider.setAttribute('aria-valuetext', label + ' ' + $('value').textContent);
   slider.style.background = `linear-gradient(to right, #294dff ${(100 * i) / +slider.max}%, #dfe5f5 0)`;
   const change = first ? formats(first.change.step) : $('max').textContent;
   const metric = $('metric');

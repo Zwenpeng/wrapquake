@@ -23,13 +23,13 @@ Wrapquake opens your page in Chromium, grows **one label at a time** and records
 With Node.js 20+, Git and Chrome or Edge, try the built-in example from an empty directory.
 
 ```sh
-npx -y github:Zwenpeng/wrapquake#v1.0.0 --demo
+npx -y github:Zwenpeng/wrapquake#v1.1.0 --demo
 ```
 
 Open the printed `report.html` link. The example **intentionally breaks**. To check your own app, start its dev server and run
 
 ```sh
-npx -y github:Zwenpeng/wrapquake#v1.0.0 http://localhost:3000 --widths 360,768,1280
+npx -y github:Zwenpeng/wrapquake#v1.1.0 http://localhost:3000 --widths 360,768,1280
 ```
 
 No API key, model, browser extension or Wrapquake account. The scan runs locally. The target page can still make its own network requests.
@@ -38,7 +38,7 @@ No API key, model, browser extension or Wrapquake account. The scan runs locally
 <summary>Install in a project, run from source or use a standalone browser</summary>
 
 ```sh
-npm install -D github:Zwenpeng/wrapquake#v1.0.0
+npm install -D github:Zwenpeng/wrapquake#v1.1.0
 npx wrapquake --help
 ```
 
@@ -73,7 +73,11 @@ npx wrapquake http://localhost:3000/checkout --scope "#pay" --modes none --sampl
 npx wrapquake http://localhost:3000/checkout --replay .wrapquake/before/cases.json
 ```
 
-A missing or hidden target fails replay. Check that a selector still points to the same content. Follow replay with a fresh scan to catch new failures. The original test data and environment matter because fonts, layout and text can change.
+In the report, search for a selector and filter by width, probe or status. **Copy filtered brief** sends just the visible issues to your clipboard. **Save filtered cases** exports a smaller JSON file for targeted replay. **Download all** keeps the complete run.
+
+Replay checks the selector, text node index and a SHA-256 fingerprint of the original text with surrounding whitespace trimmed. A renamed label produces `changed` before any mutation. Hidden or absent targets produce `missing`. Both fail replay. Restore the test data or review a fresh scan if the change was intentional. Cases from v1.0.0 still run with a warning because they lack fingerprints.
+
+Run a fresh scan after replay to catch newly introduced failures. Keep fonts and input data consistent. Two identical labels can still trade places without a text mismatch.
 
 **Example from the [sample report](https://zwenpeng.github.io/wrapquake/report.html)** · At 360 CSS pixels, `#traveler` with “Alex Morgan” fits eight extra letters of the test suffix. Appending `Northwind` clips the name by 12 px in the captured environment. Five extra Chinese characters trigger the same constraint. The [fixture](docs/fixture.html) includes a fixed state at `?fixed` and the [integration test](test/workflow.test.js) replays both versions.
 
@@ -116,8 +120,9 @@ Wrapquake compares DOM text ranges to clipping ancestors, nearby text and viewpo
 | `--shots 8` | Up to eight screenshot pairs in the HTML. Set to `0` for text-only output |
 | `--out .wrapquake` | Replaces the three named artifacts. Replay defaults to `.wrapquake/replay` |
 | `--json` · `--fail` | Print JSON on stdout. Fail the scan on baseline or stress findings |
+| `--strict` | Includes `--fail` and also fails on a truncated scan, an empty viewport, unavailable screenshot pairs or unverified legacy replay |
 
-For CI use `npx wrapquake ./dist/index.html --scope "main" --fail --shots 0`. Exit **0** means the command completed under the selected policy, **1** means a gated finding or unresolved replay, **2** means a setup or execution error. The default scan is informational. Review `viewports[].truncated` before interpreting coverage.
+For CI use `npx wrapquake ./dist/index.html --scope "main" --strict --shots 0`. Exit **0** means the command completed under the selected policy, **1** means a gated finding, coverage warning in strict mode or unresolved replay, **2** means a setup or execution error (including no visible targets anywhere). The default scan is informational. Review `viewports[].truncated` before interpreting coverage.
 
 ### Already using Playwright?
 
@@ -142,6 +147,6 @@ console.log(stats, cases);
 - Checks visible DOM text nodes up to 240 UTF-16 code units in the main document. Skips editable controls, hidden subtrees, SVG, canvas, shadow roots and frames. A page can contain more labels than the default limit.
 - Intentional ellipsis, line clamping and scrolling are treated as layout choices. Neighbor checks sample nearby siblings. Transforms, overlays, virtual lists, asynchronous re-renders and custom clipping may cause missed or spurious findings.
 - Use stable test data. The CLI loads a real page, requests reduced motion and injects a rule to suppress transitions and animations. Text and inline styles are restored, but application observers can react to mutations. Use test pages you control.
-- Screenshots can contain sensitive content. Selectors and custom samples appear in saved cases even with `--shots 0`. Review files before sharing. Add `.wrapquake/` to your own `.gitignore`.
+- Screenshots can contain sensitive content. Selectors, ignore rules, custom samples and text fingerprints appear in saved cases even with `--shots 0`. A short label may be guessable from its fingerprint. Review files before sharing. Add `.wrapquake/` to your own `.gitignore`.
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)

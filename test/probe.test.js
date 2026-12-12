@@ -37,6 +37,34 @@ test('finds the first failing character, down to a one-character step', async ()
   assert.equal((await scan({ maxExtra: 3 })).cases.length, 0);
 });
 
+test('uses the inner border edge even when the clipping box is scaled', async () => {
+  for (const scale of [1, 0.8]) {
+    await fixture(
+      '<div id="box">ABC</div>',
+      `#box{box-sizing:content-box;border:20px solid;transform:scale(${scale});transform-origin:left}`,
+    );
+    const { cases } = await scan();
+    assert.equal(cases[0].change.step, 4);
+    assert.equal(cases[0].issue.kind, 'clip-x');
+  }
+});
+
+test('overflow-clip-margin extends the visible area of an overflow:clip element', async () => {
+  await fixture('<div id="box">ABC</div>', '#box{overflow:clip;overflow-clip-margin:2ch}');
+  assert.equal((await scan()).cases[0].change.step, 6);
+});
+
+test('a horizontal scroller still reports clipping by a vertical ancestor', async () => {
+  await fixture(
+    '<main><div id="box">ABCDEFGHIJKLMNOP</div></main>',
+    'main{height:24px;overflow:hidden} #box{overflow-x:auto;margin-top:15px}',
+  );
+  const { cases } = await scan();
+  assert.equal(cases.length, 1);
+  assert.equal(cases[0].issue.kind, 'clip-y');
+  assert.equal(cases[0].status, 'baseline');
+});
+
 test('restores whitespace, child identity, inline CSS and listeners across all probes', async () => {
   await fixture('<div id="box" style="font-size:16px!important">  ABC <i>Hi</i> d </div>');
   const before = await page.evaluate(() => {
@@ -148,6 +176,42 @@ test('replay detects the same issue, a successful reflow, then a missing element
   assert.equal((await scan({ replay })).cases[0].status, 'passed');
   await fixture('<div>Different page</div>');
   assert.equal((await scan({ replay })).cases[0].status, 'missing');
+});
+
+test('replay refuses a different label even if the selector still resolves and new text fits', async () => {
+  await fixture('<div id="box">PAY</div>');
+  const replay = (await scan()).cases;
+  assert.equal(replay.length, 1);
+  assert.ok(!JSON.stringify(replay).includes('PAY'));
+  await fixture('<div id="box">A</div>');
+  const changed = await scan({ replay });
+  assert.equal(changed.cases[0].status, 'changed');
+  assert.equal(changed.stats.checks, 0);
+  assert.deepEqual(changed.cases[0].target, replay[0].target);
+  await fixture('<div id="box">NEW</div>', '#box{width:30ch}');
+  assert.equal((await scan({ replay })).cases[0].status, 'changed');
+  await fixture('<div id="box">PAY</div>', '#box{width:30ch}');
+  assert.equal((await scan({ replay })).cases[0].status, 'passed');
+});
+
+test('legacy cases can replay with a visible warning about unchecked text', async () => {
+  await fixture('<div id="box">ABC</div>');
+  const replay = [
+    { target: { selector: '#box', index: 0 }, change: { mode: 'token', step: 4, value: 'Nort' } },
+  ];
+  const result = await scan({ replay });
+  assert.equal(result.cases[0].status, 'failed');
+  assert.equal(result.stats.unverified, 1);
+});
+
+test('replay respects the original ignore selector when checking neighboring text', async () => {
+  const pageHTML = '<main><div id="box">ABC</div><div class="ticker">XYZ</div></main>';
+  await fixture(pageHTML, 'main{display:grid;grid-template-columns:6ch auto}');
+  const replay = (await scan({ ignore: '.ticker' })).cases;
+  assert.equal(replay[0].issue.kind, 'clip-x');
+  await page.addStyleTag({ content: '#box{overflow:visible}' });
+  assert.equal((await scan({ ignore: '.ticker' })).cases.length, 0);
+  assert.equal((await scan({ replay })).cases[0].status, 'passed');
 });
 
 test('captures below-the-fold labels and restores the original DOM', async () => {

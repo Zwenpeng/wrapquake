@@ -149,10 +149,28 @@ export function probe(options = {}) {
       checkY = true;
     for (let el = node.parentElement; el && el !== root; el = el.parentElement) {
       const css = getComputedStyle(el);
-      if (css.display === 'contents' || css.display === 'inline') continue;
+      if (
+        css.display === 'contents' ||
+        css.display === 'inline' ||
+        (css.overflowX === 'visible' && css.overflowY === 'visible')
+      )
+        continue;
       const b = el.getBoundingClientRect();
-      const dx = Math.max(b.left - left, right - b.right);
-      const dy = Math.max(b.top - top, bottom - b.bottom);
+      // DOM ranges use viewport coordinates. CSS clips at the padding box,
+      // so scale border insets and any overflow-clip-margin into that space.
+      const sx = el.offsetWidth ? b.width / el.offsetWidth : 1;
+      const sy = el.offsetHeight ? b.height / el.offsetHeight : 1;
+      const margin = parseFloat(css.overflowClipMargin) || 0;
+      const mx = css.overflowX === 'clip' ? margin : 0;
+      const my = css.overflowY === 'clip' ? margin : 0;
+      const dx = Math.max(
+        b.left - left + sx * (parseFloat(css.borderLeftWidth) - mx),
+        right - b.right + sx * (parseFloat(css.borderRightWidth) - mx),
+      );
+      const dy = Math.max(
+        b.top - top + sy * (parseFloat(css.borderTopWidth) - my),
+        bottom - b.bottom + sy * (parseFloat(css.borderBottomWidth) - my),
+      );
       const clamp = Number.parseInt(css.webkitLineClamp, 10) > 0;
       const truncates = css.textOverflow === 'ellipsis' || clamp;
       if (checkX && css.overflowX !== 'visible') {
@@ -163,10 +181,10 @@ export function probe(options = {}) {
         if (!clamp && ['clip', 'hidden'].includes(css.overflowY)) add('clip-y', el, dy);
         if (dy > tol) checkY = false;
       }
-      if (!checkX || !checkY) break;
+      if (!checkX && !checkY) break;
     }
+    if (checkX) add('viewport', root, Math.max(right + scrollX - root.clientWidth, -left - scrollX));
     if (checkX && checkY) {
-      add('viewport', root, Math.max(right + scrollX - root.clientWidth, -left - scrollX));
       for (const peer of peers) {
         const rects = ranges(peer);
         let depth = 0;
@@ -264,7 +282,10 @@ export function probe(options = {}) {
         restore();
       }
     }
-    return { target: label, baseline, failures, checks, ...(op === 'sweep' ? { edits } : {}) };
+    const row = { target: label, baseline, failures, checks };
+    if (op === 'sweep') row.edits = edits;
+    if (op === 'scan' && (baseline.length || failures.length)) row.source = node.data.trim();
+    return row;
   }
 
   if (op === 'scan' || op === 'sweep') {
@@ -274,6 +295,10 @@ export function probe(options = {}) {
   }
   const node = find(target);
   if (!node) return null;
+  if (op === 'read') return node.data.trim();
+  // The app can re-render between reading a label and applying the mutation.
+  if (options.expectedText !== undefined && node.data.trim() !== options.expectedText)
+    return op === 'replay' ? { changed: true } : null;
   if (op === 'replay') return inspect(node, change ? [change] : []);
   if (op === 'show') {
     const restore = change ? edit(node, change) : () => {};

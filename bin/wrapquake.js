@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { readFile, mkdir, writeFile, lstat, open } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, lstat, open, stat as fileStat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { audit } from '../src/index.js';
-import { renderHTML, renderBrief, summary } from '../src/report.js';
+import { renderHTML, renderBrief, summary, coverageWarnings } from '../src/report.js';
 
 const help = `Wrapquake · find the first extra character that breaks your UI
 
@@ -34,6 +34,7 @@ Output
   --shots <n>        Maximum screenshot pairs in HTML (8, use 0 to disable)
   --json             Print the machine-readable report on stdout
   --fail             Exit 1 on any finding. Replay always fails on unresolved cases
+  --strict           Also fail for incomplete coverage or unverified replay text
   -v, --version      Show version
   -h, --help         Show help`;
 
@@ -63,6 +64,7 @@ async function main() {
       demo: { type: 'boolean' },
       json: { type: 'boolean' },
       fail: { type: 'boolean' },
+      strict: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' },
     },
@@ -95,18 +97,21 @@ async function main() {
     const conflicts = ['widths', 'height', 'scope', 'ignore', 'limit', 'max-extra', 'modes', 'sample'];
     if (conflicts.some((key) => v[key] !== undefined))
       throw new Error('--replay uses the saved targets, sizes and changes. Remove scan flags.');
-    options.report = JSON.parse(await readFile(v.replay, 'utf8'));
+    const contents = await readFile(v.replay, 'utf8');
+    options.report = JSON.parse(contents.replace(/^\uFEFF/, ''));
   }
   const dir = resolve(v.out ?? (v.replay ? '.wrapquake/replay' : '.wrapquake'));
   const files = ['cases.json', 'agent.md', 'report.html'].map((name) => join(dir, name));
-  if (v.replay && files.includes(resolve(v.replay)))
-    throw new Error('Choose another --out directory to preserve replay data.');
+  // Directory junctions, symlinks and case aliases can name the same input.
+  const source = v.replay ? await fileStat(v.replay, { bigint: true }) : null;
   const signatures = ['"schema": "wrapquake/1"', '# Wrapquake · ', '<title>Wrapquake · '];
   for (const [i, file] of files.entries()) {
-    const stat = await lstat(file).catch((e) => {
+    const stat = await lstat(file, { bigint: true }).catch((e) => {
       if (e.code !== 'ENOENT') throw e;
     });
-    if (stat && (!stat.isFile() || stat.nlink !== 1))
+    if (stat && source && source.dev === stat.dev && source.ino === stat.ino)
+      throw new Error('Choose another --out directory to preserve replay data.');
+    if (stat && (!stat.isFile() || stat.nlink !== 1n))
       throw new Error('Refusing to replace a link or non-file at ' + file);
     if (stat) {
       const handle = await open(file, 'r');
@@ -132,15 +137,19 @@ async function main() {
   else {
     console.log('Wrapquake · ' + summary(report));
     for (const item of report.viewports) {
-      const note = item.truncated ? ' · target limit reached, narrow --scope or raise --limit' : '';
-      console.log(`  ${item.width}px · ${item.labels} labels · ${item.checks} checks${note}`);
-      if (item.shotErrors) console.error('  Some screenshots were unavailable.');
+      console.log(`  ${item.width}px · ${item.labels} labels · ${item.checks} checks`);
     }
     console.log(
       'Report  ' + pathToFileURL(files[2]).href + '\nBrief   ' + files[1] + '\nCases   ' + files[0],
     );
   }
-  if ((v.fail || v.replay) && report.cases.some((c) => c.status !== 'passed')) process.exitCode = 1;
+  const warnings = coverageWarnings(report);
+  for (const warning of warnings) console.error('  ' + warning);
+  if (
+    (v.strict && warnings.length) ||
+    ((v.fail || v.strict || v.replay) && report.cases.some((c) => c.status !== 'passed'))
+  )
+    process.exitCode = 1;
 }
 
 main().catch((e) => {

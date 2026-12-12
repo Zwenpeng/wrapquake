@@ -26,7 +26,10 @@ header {
   justify-content: space-between;
 }
 .brand {
-  color: #254ad6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  vertical-align: middle;
   font-size: 21px;
   letter-spacing: -0.8px;
 }
@@ -40,6 +43,7 @@ p {
   margin: 4px 0 22px;
   color: #58647e;
 }
+input,
 button,
 select {
   border: 1px solid #cdd3e5;
@@ -49,6 +53,23 @@ select {
   border-radius: 8px;
   cursor: pointer;
   font: 600 14px Arial;
+}
+input {
+  flex: 1;
+  min-width: min(100%, 220px);
+  cursor: text;
+  font-weight: 400;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #294dff;
+  outline-offset: -2px;
 }
 button:hover,
 summary:hover {
@@ -63,10 +84,33 @@ nav {
   margin: 28px 0 12px;
   flex-wrap: wrap;
 }
-a {
+.results {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+#count {
+  margin-right: auto;
+}
+a,
+#save {
   color: #254ad6;
-  margin-left: auto;
   text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+}
+#save,
+#reset {
+  border: 0;
+  padding: 6px 2px;
+  background: transparent;
+}
+a:hover,
+#save:hover,
+#reset:hover {
+  text-decoration: underline;
 }
 details,
 section,
@@ -113,6 +157,7 @@ i.passed {
   background: #14a07e;
 }
 i.baseline,
+i.changed,
 i.missing {
   background: #e69a07;
 }
@@ -192,6 +237,35 @@ footer {
   margin: 24px 0 64px;
 }
 @media (max-width: 740px) {
+  input {
+    flex-basis: 100%;
+  }
+  .results {
+    gap: 8px;
+  }
+  .results a,
+  #save {
+    font-size: 12px;
+  }
+  #count {
+    font-size: 13px;
+  }
+  nav select {
+    flex: 1;
+    min-width: 0;
+  }
+  #reset {
+    font-size: 12px;
+  }
+  #copy {
+    max-width: 44%;
+  }
+  .brand svg {
+    width: 24px;
+  }
+  small {
+    overflow-wrap: anywhere;
+  }
   summary {
     grid-template-columns: 10px 1fr auto auto;
     gap: 7px;
@@ -217,5 +291,21 @@ footer {
   select {
     font-size: 13px;
     padding: 9px;
+  }
+}
+@media (max-width: 480px) {
+  nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  nav input {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  #reset {
+    background: #e9eefb;
+    color: #294dce;
+    font-size: 13px;
+    align-self: stretch;
   }
 }

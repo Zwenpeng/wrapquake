@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import { probe } from '../docs/probe.js';
 
@@ -91,6 +92,9 @@ export function validateReplay(data) {
         c.height >= 200 &&
         c.height <= 4000 &&
         typeof c.target?.selector === 'string' &&
+        (c.target.textHash === undefined ||
+          (typeof c.target.textHash === 'string' && /^[a-f0-9]{64}$/.test(c.target.textHash))) &&
+        (c.target.ignore === undefined || typeof c.target.ignore === 'string') &&
         Number.isInteger(c.target.index) &&
         c.target.index >= 0 &&
         validChange(c.change),
@@ -100,8 +104,21 @@ export function validateReplay(data) {
   return data.cases;
 }
 
+const hashText = (text) => createHash('sha256').update(text).digest('hex');
+
+async function resolveTarget(page, target) {
+  const args = { target, ignore: target.ignore };
+  if (!target.textHash) return { args };
+  const expectedText = await page.evaluate(probe, { ...args, op: 'read' });
+  if (expectedText === null) return { status: 'missing' };
+  if (hashText(expectedText) !== target.textHash) return { status: 'changed' };
+  return { args: { ...args, expectedText } };
+}
+
 async function screenshot(page, item, change) {
-  const handle = await page.evaluateHandle(probe, { op: 'show', target: item.target, change });
+  const { args } = await resolveTarget(page, item.target);
+  if (!args) return null;
+  const handle = await page.evaluateHandle(probe, { ...args, op: 'show', change });
   try {
     if (!(await handle.evaluate((x) => Boolean(x)))) return null;
     const clip = await handle.evaluate(({ element }) => {
@@ -155,18 +172,21 @@ export async function scanPage(page, input = {}) {
   const cases = [];
   const stats = { ...size, labels: 0, checks: 0, truncated: false };
   if (o.replay) {
+    stats.unverified = o.replay.filter((c) => !c.target.textHash).length;
     for (const old of o.replay) {
       const { target, change } = old;
-      const result = await page.evaluate(probe, { op: 'replay', target, change });
-      const failure = result?.failures[0] || result?.baseline[0];
+      const { args, status } = await resolveTarget(page, target);
+      const result = args ? await page.evaluate(probe, { ...args, op: 'replay', change }) : null;
+      const failure = result?.failures?.[0] || result?.baseline?.[0];
       cases.push({
         ...size,
         target,
         change,
         issue: failure?.issue ?? null,
-        status: !result ? 'missing' : failure ? 'failed' : 'passed',
+        status:
+          status || (!result ? 'missing' : result.changed ? 'changed' : failure ? 'failed' : 'passed'),
       });
-      stats.checks += result ? Math.max(1, result.checks) : 0;
+      if (result && !result.changed) stats.checks += Math.max(1, result.checks);
     }
     stats.labels = new Set(o.replay.map((c) => JSON.stringify(c.target))).size;
   } else {
@@ -176,8 +196,11 @@ export async function scanPage(page, input = {}) {
     stats.truncated = result.truncated;
     for (const row of result.rows) {
       stats.checks += row.checks;
+      if (!row.baseline.length && !row.failures.length) continue;
+      const target = { ...row.target, textHash: hashText(row.source) };
+      if (ignore) target.ignore = ignore;
       for (const item of [...row.baseline, ...row.failures]) {
-        cases.push({ ...size, ...item, status: item.change ? 'failed' : 'baseline' });
+        cases.push({ ...size, ...item, target, status: item.change ? 'failed' : 'baseline' });
       }
     }
   }
@@ -189,6 +212,7 @@ export async function scanPage(page, input = {}) {
       const before = await screenshot(page, item, null);
       const after = await screenshot(page, item, item.change);
       if (before && after) evidence.push({ item, before, after });
+      else stats.shotErrors = (stats.shotErrors || 0) + 1;
     } catch (e) {
       if (page.isClosed()) throw e;
       stats.shotErrors = (stats.shotErrors || 0) + 1;

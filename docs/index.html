@@ -118,7 +118,12 @@
           ></label>
           <input id="level" type="range" min="0" max="24" step="1" value="12" />
           <div id="ticks" aria-hidden="true"></div>
-          <div class="ends"><span>0</span><span id="max">+24</span></div>
+          <div class="ends">
+            <span>0</span>
+            <button id="last-fit">Last fit</button>
+            <button id="first-break">First break</button>
+            <span id="max">+24</span>
+          </div>
           <div class="actions">
             <button id="fix" aria-pressed="false">Apply CSS fix</button>
             <button id="prompt">
@@ -139,7 +144,7 @@
           </p>
         </div>
         <button id="command" title="Copy command">
-          <code>npx -y github:Zwenpeng/wrapquake#v1.0.0 http://localhost:3000</code
+          <code>npx -y github:Zwenpeng/wrapquake#v1.1.0 http://localhost:3000</code
           ><span data-zh="复制">Copy</span>
         </button>
       </div>
